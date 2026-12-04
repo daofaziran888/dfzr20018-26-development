@@ -86,6 +86,20 @@
       </form>
     </div>
 
+    <div v-if="actionModal.show" class="modal-backdrop" data-testid="action-modal">
+      <form class="modal" @submit.prevent="submitActionParams">
+        <h3>{{ actionModal.action }} · {{ actionModal.row?.[meta.fields[4] ?? '登记编号'] ?? actionModal.row?.id }}</h3>
+        <label v-for="field in actionModal.fields" :key="field" class="create-field">
+          <span>{{ field }}</span>
+          <input v-model="actionModal.values[field]" :data-testid="`action-param-${field}`" required />
+        </label>
+        <div class="page-actions">
+          <button class="btn" type="button" @click="actionModal.show = false">取消</button>
+          <button class="btn primary" type="submit" :disabled="creating">{{ creating ? '提交中…' : '确认执行' }}</button>
+        </div>
+      </form>
+    </div>
+
     <footer class="page-foot">
       <span>共 {{ total }} 条{{ meta.name }}记录</span>
       <span v-if="errorMessage" class="error-text">{{ errorMessage }}</span>
@@ -115,14 +129,31 @@ const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
+const actionModal = ref<{
+  show: boolean
+  action: string
+  row: EntryRow | null
+  fields: string[]
+  values: Record<string, string>
+}>({ show: false, action: '', row: null, fields: [], values: {} })
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
-  { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
+  {
+    label: meta.metrics[1],
+    value: rows.value.filter((row) => String(row.status) === (meta.pendingStatus ?? meta.statuses[1])).length,
+  },
   {
     label: meta.metrics[2],
-    value: rows.value.filter((row) => row.status === (meta.statuses.includes('已确认') ? '已确认' : meta.statuses[meta.statuses.length - 1])).length,
+    value: rows.value.filter((row) => String(row.status) === confirmedStatus(meta.statuses)).length,
   },
 ])
+
+function confirmedStatus(statuses: string[]): string {
+  for (const status of ['已发布', '已确认', '已认领']) {
+    if (statuses.includes(status)) return status
+  }
+  return statuses[statuses.length - 1]
+}
 const statusSummary = computed(() =>
   meta.statuses.map((status) => ({
     status,
@@ -167,12 +198,39 @@ async function submitCreate() {
 
 async function runAction(action: string, row: EntryRow) {
   errorMessage.value = ''
+  const paramFields = meta.actionParams?.[action] ?? []
+  if (paramFields.length) {
+    actionModal.value = {
+      show: true,
+      action,
+      row,
+      fields: paramFields,
+      values: Object.fromEntries(paramFields.map((field) => [field, String(row[field] ?? '')])),
+    }
+    return
+  }
   try {
     const result = await applyAction(meta.key, Number(row.id), action)
     if (!result.ok) throw new Error(result.message)
     await reload()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
+  }
+}
+
+async function submitActionParams() {
+  creating.value = true
+  errorMessage.value = ''
+  const { action, row, values } = actionModal.value
+  try {
+    const result = await applyAction(meta.key, Number(row?.id), action, values)
+    if (!result.ok) throw new Error(result.message)
+    actionModal.value.show = false
+    await reload()
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '操作失败'
+  } finally {
+    creating.value = false
   }
 }
 

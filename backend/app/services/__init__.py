@@ -20,6 +20,7 @@ from app.services.shipment import ShipmentService
 from app.services.return_order import ReturnOrderService
 from app.services.price_trend import PriceTrendService
 from app.services.annual_output import AnnualOutputService
+from app.services.yield_voucher import YieldVoucherService
 
 SERVICES: dict[str, BaseModuleService] = {
     "seed_source": SeedSourceService(),
@@ -40,6 +41,7 @@ SERVICES: dict[str, BaseModuleService] = {
     "return_order": ReturnOrderService(),
     "price_trend": PriceTrendService(),
     "annual_output": AnnualOutputService(),
+    "yield_voucher": YieldVoucherService(),
 }
 
 

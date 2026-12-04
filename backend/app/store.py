@@ -29,6 +29,12 @@ _CROSS_REFS: dict[str, dict[str, str]] = {
     "shipment": {"关联订单": "purchase", "关联仓储批次": "warehouse"},
     "return_order": {"关联发运单": "shipment", "关联订单": "purchase"},
     "annual_output": {"关联采收批次": "harvest", "关联地块": "plot"},
+    # 待认领亩产凭据：从原采收批次认领，回挂对应地块的面积核定请求
+    "yield_voucher": {
+        "关联采收批次": "harvest",
+        "关联地块": "plot",
+        "关联年报": "annual_output",
+    },
 }
 
 
@@ -66,6 +72,34 @@ class Store:
                 )
             finally:
                 self.active.reset(token)
+
+    @contextmanager
+    def cross_edit(self, module):
+        """在另一个模块的事务内写关联模块（如地块受理结果回传待认领凭据）。
+
+        复用当前连接、开 SAVEPOINT 嵌套事务，写入立即对同一连接可见；
+        与外层 edit 的锁语义一致，失败可回滚到保存点。
+        """
+        active = self.active.get()
+        if active is None:
+            with self.edit(module):
+                yield
+            return
+        db, _current, _records = active
+        savepoint = f"sp_{module}_{id(self)}"
+        db.execute(f"SAVEPOINT {savepoint}")
+        records = self.read(db, module)
+        try:
+            yield records
+            db.execute(
+                "UPDATE modules SET records=? WHERE name=?",
+                (json.dumps(records, ensure_ascii=False), module),
+            )
+        except Exception:
+            db.execute(f"ROLLBACK TO SAVEPOINT {savepoint}")
+            raise
+        finally:
+            db.execute(f"RELEASE SAVEPOINT {savepoint}")
 
     @staticmethod
     def read(db, module):

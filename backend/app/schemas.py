@@ -29,3 +29,5 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+    # 动作附加参数，如地块回执回填的面积亩数、凭据认领批次
+    values: dict[str, Any] = Field(default_factory=dict)

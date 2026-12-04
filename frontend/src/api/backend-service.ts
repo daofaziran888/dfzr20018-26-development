@@ -32,8 +32,9 @@ export async function runAction(
   key: string,
   id: number,
   action: string,
+  values: Record<string, string> = {},
 ): Promise<ActionResult> {
-  return await postJson(`/api/${key}/${id}/actions`, { action })
+  return await postJson(`/api/${key}/${id}/actions`, { action, values })
 }
 
 export async function downloadEntries(
@@ -95,9 +96,50 @@ export async function traceEntryChain(
 }
 
 /** 全链路完整性校验：检查所有三条业务链路的跨模块引用是否都有效 */
-export async function checkChains(): Promise<{
-  [variety: string]: { entries: number; errors: string[]; status: string }
+export type ChainCheckResult = Record<string, { entries: number; errors: string[]; status: string }> & {
   _summary: { total_chains: number; total_errors: number; all_valid: boolean }
-}> {
+}
+
+export async function checkChains(): Promise<ChainCheckResult> {
   return await fetchJson('/api/chains/check')
+}
+
+/** 亩产口径明细中的逐地项 */
+export type YieldBreakdownItem = {
+  地块编号: string
+  采收批次: string
+  采收重量公斤: number
+  面积亩数: number | null
+  亩产状态: '可计算' | '待认领' | '无采收'
+  平均亩产: string | null
+  说明: string
+  凭据编号?: string
+}
+
+export type PlotTraceResult = {
+  年报编号: string
+  发布版本: string
+  发布时间: string
+  发布快照: {
+    发布版本: string
+    发布时间: string
+    总产量公斤: string
+    平均亩产: string
+    已核亩产: string
+    待认领重量公斤: string
+    亩产口径明细: YieldBreakdownItem[]
+  }
+  当前口径明细: YieldBreakdownItem[]
+  补刊记录: {
+    补刊版本: string
+    补刊时间: string
+    认领项: { 地块编号: string; 凭据编号: string; 采收批次: string; 面积亩数: number; 平均亩产: string }[]
+    仍待认领: string[]
+    总产量公斤: string
+  }[]
+}
+
+/** 已发布年报逐地核回：发布快照与当前口径、补刊记录对照 */
+export async function annualPlotTrace(entryId: number): Promise<PlotTraceResult> {
+  return await fetchJson(`/api/annual_output/${entryId}/plot-trace`)
 }

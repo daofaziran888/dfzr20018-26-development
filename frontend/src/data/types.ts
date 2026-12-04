@@ -18,6 +18,10 @@ export type ModuleMeta = {
   actions: string[]
   actionTargets: Record<string, string>
   hold?: { action: string; source: string; match_field: string; source_status: string; message: string } | null
+  /** 需要在执行动作时补充的参数，如地块回执回填需要面积亩数 */
+  actionParams?: Record<string, string[]>
+  /** 第二张统计卡口径，默认取 statuses[1]；凭据类模块状态顺序不同时显式指定 */
+  pendingStatus?: string
   metrics: string[]
 }
 
